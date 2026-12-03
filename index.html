@@ -271,7 +271,7 @@ const pages = [
     intro(shortDate(longest.date))+tags(longest.scenes))+media(photo(longest.scenes.find(scene=>source(scene)) || longest.scenes[0]))],
   titles.scene && ['棚景偏好稱號','night','award',copy('你的稱號 · 棚景偏好',titles.scene.name,intro(favorite+'｜你最常拍的棚景。'))+media(photo(favorite,{label:false,src:favorite===fallbackScene?assets.dream:source(favorite)}))],
   titles.time && ['時間習慣稱號','dusk','award',copy('你的稱號 · 時間習慣',titles.time.name,intro(titles.time.description))+symbol(clockIcon)],
-  titles.group && ['同行方式稱號','night','award',copy('你的稱號 · 同行方式',titles.group.name,intro(titles.group.description))+symbol(pairIcon)],
+  titles.group && ['行動代號','night','award',copy('你的稱號 · 行動代號',titles.group.name,intro(titles.group.description))+symbol(pairIcon)],
   ['你還沒拍過','day','unseen',copy('2026 年，你在曙暮光',unseen.length?'你還沒拍過':'現有棚景你都拍過了',
     tags(unseen))+media(photo(selectUnseenScene(unseen,coverScene)))],
   ['分享年度回顧','dusk','share-slide',copy('你的 2026','分享年度回顧',intro('換上喜歡的棚景、大頭貼和暱稱。')+
