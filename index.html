@@ -82,7 +82,8 @@ dialog::backdrop{background:#15324480;backdrop-filter:blur(4px)}
 .dialog-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:15px}.dialog-top h2{font-size:24px}
 .booking-list{list-style:none;padding:0;margin:0}.booking-list li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:9px;padding:12px 4px;border-bottom:1px solid #d7e7ee}.booking-list time{color:var(--muted)}
 .field{display:grid;gap:6px;margin:0 0 12px;font-size:15px;font-weight:700}
-.field input{width:100%;min-width:0;min-height:44px;border:1px solid #b4cede;border-radius:10px;background:white;color:var(--ink);padding:8px}
+.field input,.field select{width:100%;min-width:0;min-height:44px;border:1px solid #b4cede;border-radius:10px;background:white;color:var(--ink);padding:8px;font:inherit}
+.field select:focus-visible{outline:3px solid #337b99;outline-offset:3px}
 .cover-upload-note{color:var(--muted);font-size:14px;margin:-6px 0 12px}
 [data-cover-status]:not(:empty){margin:0 0 12px}
 .choices{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
@@ -178,6 +179,9 @@ dialog::backdrop{background:#15324480;backdrop-filter:blur(4px)}
   <label class="field">上傳我的作品<input data-cover-upload type="file" accept="image/*" aria-describedby="cover-upload-note"></label>
   <p id="cover-upload-note" class="cover-upload-note">照片會裁成 2:1 橫幅。</p>
   <p class="share-status" data-cover-status role="status"></p>
+  <label class="field" data-work-scene-field hidden>作品拍攝棚景
+    <select data-work-scene required><option value="">選擇拍攝棚景</option></select>
+  </label>
   <p class="field">選擇棚景照</p><div class="choices" role="group" aria-label="選擇分享封面"></div>
   <label class="field">分享暱稱<input data-alias maxlength="18" value="小安"></label>
   <label class="field">上傳我的大頭貼<input data-avatar type="file" accept="image/*"></label>
@@ -372,7 +376,8 @@ const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d');
 const downloadButton=document.querySelector('[data-download]'),shareButton=document.querySelector('[data-share]');
 const status=document.querySelector('.share-slide .share-status');
 let cover=featuredScene,avatarSrc=assets.logo,avatarUrl,fileBlob,drawing=0;
-let workPhoto=null,coverSelection=0;
+let workPhoto=null,workScene='',coverSelection=0;
+const missingWorkScene='請先選擇作品的拍攝棚景。';
 function loadImage(src){
   return new Promise((resolve,reject)=>{
     const image=new Image();
@@ -403,8 +408,11 @@ async function paint(){
   const coverLabel=workPhoto?'我的作品':cover;
   fileBlob=null;
   downloadButton.disabled=shareButton.disabled=true;
-  const [picture,portrait]=await Promise.all([
-    workPhoto||loadImage(source(cover)).catch(()=>null),loadImage(avatarSrc).catch(()=>null)
+  const branding=loadImage(assets.logo).catch(()=>null);
+  const [picture,portrait,logo]=await Promise.all([
+    workPhoto||loadImage(source(cover)).catch(()=>null),
+    avatarSrc===assets.logo?branding:loadImage(avatarSrc).catch(()=>null),
+    branding
   ]);
   if(version!==drawing)return;
   const gradient=ctx.createLinearGradient(0,0,1080,1350);
@@ -412,13 +420,31 @@ async function paint(){
   ctx.fillStyle=gradient;ctx.fillRect(0,0,1080,1350);
   cloud(63,102,1.08);cloud(890,102,1.08);
   box(48,128,984,1155,40,'#ffffffce');
-  write('曙暮光攝影工作室',84,197,37,800);
-  write('TWILIGHT STUDIO · 2026 RECAP',84,244,23,750,'#416b83');
+  if(logo){
+    ctx.save();ctx.beginPath();ctx.arc(135,202,51,0,2*Math.PI);ctx.clip();
+    ctx.fillStyle='#fff';ctx.fillRect(84,151,102,102);
+    cropped(logo,84,151,102,102);
+    ctx.restore();
+  }
+  const brandTextX=logo?206:84;
+  write('曙暮光攝影工作室',brandTextX,195,37,800);
+  write('TWILIGHT STUDIO · 2026 RECAP',brandTextX,234,23,750,'#416b83');
   ctx.save();ctx.beginPath();ctx.roundRect(84,273,912,456,26);ctx.clip();
   if(picture)cropped(picture,84,273,912,456);
   else{ctx.fillStyle='#a7ccde';ctx.fillRect(84,273,912,456);cloud(249,464,2.5);cloud(593,598,2);}
   ctx.restore();
-  box(104,678,252,36,18,'#183d54');write(coverLabel,118,703,23,740,'#fff',224);
+  if(workPhoto){
+    box(104,678,120,36,18,'#183d54');
+    write(coverLabel,118,703,23,740,'#fff',92);
+    if(workScene){
+      const tagWidth=workScene.length*23+28;
+      box(233,678,tagWidth,36,18,'#edf7fb');
+      write(workScene,247,703,23,750,'#1d5670',tagWidth-28);
+    }
+  }else{
+    box(104,678,252,36,18,'#183d54');
+    write(coverLabel,118,703,23,740,'#fff',224);
+  }
   ctx.save();ctx.beginPath();ctx.arc(161,825,72,0,2*Math.PI);ctx.clip();ctx.fillStyle='#fff';ctx.fillRect(89,753,144,144);
   if(portrait)cropped(portrait,89,753,144,144);
   ctx.restore();
@@ -444,7 +470,13 @@ async function paint(){
     const fontSize=Math.min(24,rowHeight-10);
     write(scene,x+12,y+(rowHeight+fontSize)/2-3,fontSize,750,'#244d67',chipWidth-24);
   });
-  canvas.setAttribute('aria-label',(alias.value.trim()||'我')+'的曙暮光年度分享圖 · '+coverLabel);
+  canvas.setAttribute('aria-label',(alias.value.trim()||'我')+'的曙暮光年度分享圖 · '+coverLabel+(workScene?' · '+workScene:''));
+  if(workPhoto&&!workScene){
+    status.textContent=missingWorkScene;
+    fitVisibleText();
+    return;
+  }
+  if(status.textContent===missingWorkScene)status.textContent='';
   try{
     canvas.toBlob(blob=>{
       if(version!==drawing||!blob)return;
@@ -458,6 +490,17 @@ async function paint(){
 const choices=document.querySelector('.choices');
 const coverUpload=editor.querySelector('[data-cover-upload]');
 const coverStatus=editor.querySelector('[data-cover-status]');
+const workSceneField=editor.querySelector('[data-work-scene-field]');
+const workSceneSelect=editor.querySelector('[data-work-scene]');
+for(const scene of [...Object.keys(assets.photos),'深水缸','棉花糖']){
+  const option=document.createElement('option');
+  option.value=option.textContent=scene;
+  workSceneSelect.append(option);
+}
+workSceneSelect.addEventListener('change',()=>{
+  workScene=workSceneSelect.value;
+  paint();
+});
 function updateCoverChoices(){
   for(const button of choices.children){
     button.setAttribute('aria-pressed',String(!workPhoto&&button.dataset.scene===cover));
@@ -472,7 +515,9 @@ coverUpload.addEventListener('change',async()=>{
     const photo=await loadImage(url);
     if(selection!==coverSelection)return;
     workPhoto=photo;
-    coverStatus.textContent='已選用你的作品。';
+    workScene=workSceneSelect.value='';
+    workSceneField.hidden=false;
+    coverStatus.textContent='';
     updateCoverChoices();
     paint();
   }catch{
@@ -491,6 +536,8 @@ for(const scene of Object.keys(assets.photos)){
   button.addEventListener('click',()=>{
     coverSelection+=1;
     workPhoto=null;
+    workScene=workSceneSelect.value='';
+    workSceneField.hidden=true;
     cover=scene;
     coverUpload.value='';
     coverStatus.textContent='';
