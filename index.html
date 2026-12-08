@@ -82,7 +82,9 @@ dialog::backdrop{background:#15324480;backdrop-filter:blur(4px)}
 .dialog-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:15px}.dialog-top h2{font-size:24px}
 .booking-list{list-style:none;padding:0;margin:0}.booking-list li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:9px;padding:12px 4px;border-bottom:1px solid #d7e7ee}.booking-list time{color:var(--muted)}
 .field{display:grid;gap:6px;margin:0 0 12px;font-size:15px;font-weight:700}
-.field input{width:100%;min-height:44px;border:1px solid #b4cede;border-radius:10px;background:white;color:var(--ink);padding:8px}
+.field input{width:100%;min-width:0;min-height:44px;border:1px solid #b4cede;border-radius:10px;background:white;color:var(--ink);padding:8px}
+.cover-upload-note{color:var(--muted);font-size:14px;margin:-6px 0 12px}
+[data-cover-status]:not(:empty){margin:0 0 12px}
 .choices{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
 .choices button{border:1px solid #accbdb;color:#1d4e67;background:white;border-radius:30px;padding:6px 10px;min-height:39px}.choices [aria-pressed=true]{background:#225b75;color:white}
 @media(max-width:700px){
@@ -173,7 +175,10 @@ dialog::backdrop{background:#15324480;backdrop-filter:blur(4px)}
 </dialog>
 <dialog data-editor-dialog aria-labelledby="editor-heading">
   <div class="dialog-top"><h2 id="editor-heading">編輯分享圖</h2><form method="dialog"><button class="primary">完成</button></form></div>
-  <p class="field">選擇分享封面</p><div class="choices" role="group" aria-label="選擇分享封面"></div>
+  <label class="field">上傳我的作品<input data-cover-upload type="file" accept="image/*" aria-describedby="cover-upload-note"></label>
+  <p id="cover-upload-note" class="cover-upload-note">照片會裁成 2:1 橫幅。</p>
+  <p class="share-status" data-cover-status role="status"></p>
+  <p class="field">選擇棚景照</p><div class="choices" role="group" aria-label="選擇分享封面"></div>
   <label class="field">分享暱稱<input data-alias maxlength="18" value="小安"></label>
   <label class="field">上傳我的大頭貼<input data-avatar type="file" accept="image/*"></label>
   <p class="share-status" data-avatar-status role="status"></p>
@@ -367,6 +372,7 @@ const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d');
 const downloadButton=document.querySelector('[data-download]'),shareButton=document.querySelector('[data-share]');
 const status=document.querySelector('.share-slide .share-status');
 let cover=featuredScene,avatarSrc=assets.logo,avatarUrl,fileBlob,drawing=0;
+let workPhoto=null,coverSelection=0;
 function loadImage(src){
   return new Promise((resolve,reject)=>{
     const image=new Image();
@@ -394,10 +400,11 @@ function cloud(x,y,scale){
 }
 async function paint(){
   const version=++drawing;
+  const coverLabel=workPhoto?'我的作品':cover;
   fileBlob=null;
   downloadButton.disabled=shareButton.disabled=true;
   const [picture,portrait]=await Promise.all([
-    loadImage(source(cover)).catch(()=>null),loadImage(avatarSrc).catch(()=>null)
+    workPhoto||loadImage(source(cover)).catch(()=>null),loadImage(avatarSrc).catch(()=>null)
   ]);
   if(version!==drawing)return;
   const gradient=ctx.createLinearGradient(0,0,1080,1350);
@@ -411,7 +418,7 @@ async function paint(){
   if(picture)cropped(picture,84,273,912,456);
   else{ctx.fillStyle='#a7ccde';ctx.fillRect(84,273,912,456);cloud(249,464,2.5);cloud(593,598,2);}
   ctx.restore();
-  box(104,678,252,36,18,'#183d54');write(cover,118,703,23,740,'#fff',224);
+  box(104,678,252,36,18,'#183d54');write(coverLabel,118,703,23,740,'#fff',224);
   ctx.save();ctx.beginPath();ctx.arc(161,825,72,0,2*Math.PI);ctx.clip();ctx.fillStyle='#fff';ctx.fillRect(89,753,144,144);
   if(portrait)cropped(portrait,89,753,144,144);
   ctx.restore();
@@ -437,7 +444,7 @@ async function paint(){
     const fontSize=Math.min(24,rowHeight-10);
     write(scene,x+12,y+(rowHeight+fontSize)/2-3,fontSize,750,'#244d67',chipWidth-24);
   });
-  canvas.setAttribute('aria-label',(alias.value.trim()||'我')+'的曙暮光年度分享圖 · '+cover);
+  canvas.setAttribute('aria-label',(alias.value.trim()||'我')+'的曙暮光年度分享圖 · '+coverLabel);
   try{
     canvas.toBlob(blob=>{
       if(version!==drawing||!blob)return;
@@ -449,17 +456,50 @@ async function paint(){
   }
 }
 const choices=document.querySelector('.choices');
+const coverUpload=editor.querySelector('[data-cover-upload]');
+const coverStatus=editor.querySelector('[data-cover-status]');
+function updateCoverChoices(){
+  for(const button of choices.children){
+    button.setAttribute('aria-pressed',String(!workPhoto&&button.dataset.scene===cover));
+  }
+}
+coverUpload.addEventListener('change',async()=>{
+  const file=coverUpload.files[0];
+  if(!file)return;
+  const selection=++coverSelection;
+  const url=URL.createObjectURL(file);
+  try{
+    const photo=await loadImage(url);
+    if(selection!==coverSelection)return;
+    workPhoto=photo;
+    coverStatus.textContent='已選用你的作品。';
+    updateCoverChoices();
+    paint();
+  }catch{
+    if(selection===coverSelection){
+      coverUpload.value='';
+      coverStatus.textContent='這張照片無法讀取，請試另一張圖片。';
+    }
+  }finally{
+    URL.revokeObjectURL(url);
+    fitVisibleText();
+  }
+});
 for(const scene of Object.keys(assets.photos)){
   const button=document.createElement('button');
-  button.type='button';button.textContent=scene;
-  button.setAttribute('aria-pressed',String(cover===scene));
+  button.type='button';button.textContent=scene;button.dataset.scene=scene;
   button.addEventListener('click',()=>{
+    coverSelection+=1;
+    workPhoto=null;
     cover=scene;
-    [...choices.children].forEach(choice=>choice.setAttribute('aria-pressed',String(choice===button)));
+    coverUpload.value='';
+    coverStatus.textContent='';
+    updateCoverChoices();
     paint();
   });
   choices.append(button);
 }
+updateCoverChoices();
 document.querySelector('[data-edit]').addEventListener('click',()=>{
   editor.showModal();
   fitVisibleText();
